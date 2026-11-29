@@ -1,3 +1,4 @@
+import { makeZip } from './zip.js';
 import { getwallet, setAddress, setOwnAddresses, setCsvFormat, parseDateToEpoch, CSVFormat, setStartDate, setEndDate, setMintSummary, MintSummaryPeriod, clearCaches, getCacheStats } from './wallet.js';
 import { Settings, SavedAddress, loadSettings, saveSettings, settingsText, parseSettings, walletNames, addressesOf, formatFor, usesKoinly, putAddress, removeAddress, renameWallet, setDefaultFormat, setWalletFormat, companies, setWalletCompany, ownAddressesOf, isFluxAddress, suggestFileName } from './config.js';
 
@@ -21,9 +22,9 @@ function addOption(parent: HTMLElement, value: string, text: string): void {
   parent.appendChild(option);
 }
 
-function saveFile(text: string, type: string, fileName: string): void {
+function saveFile(content: string | Uint8Array, type: string, fileName: string): void {
   const link = document.createElement('a');
-  const url = URL.createObjectURL(new Blob([text], { type }));
+  const url = URL.createObjectURL(new Blob([content as BlobPart], { type }));
   link.href = url;
   link.download = fileName;
   link.click();
@@ -137,7 +138,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const enableDownload = () => {
     downloadBtn.disabled = false;
     downloadBtn.setAttribute('aria-disabled', 'false');
-    downloadBtn.textContent = files.length > 1 ? `Download ${files.length} CSVs` : 'Download CSV';
+    downloadBtn.textContent = files.length > 1 ? `Download ${files.length} CSVs (.zip)` : 'Download CSV';
     downloadNotice.textContent = files.length > 1
       ? 'Download ready. Your browser may ask to allow more than one file.'
       : 'Download ready. Click the button to save your CSV.';
@@ -366,12 +367,17 @@ document.addEventListener('DOMContentLoaded', () => {
   downloadBtn.addEventListener('click', async () => {
     if (files.length === 0) return;
     if (walletSelect.value === ALL_ADDRESSES) {
-      const count = files.length;
-      for (const file of files.slice()) {
-        saveFile(file.text, 'text/csv', file.name);
-        await new Promise(resolve => setTimeout(resolve, 300)); // browsers drop downloads started together
+      if (files.length === 1) {
+        saveFile(files[0].text, 'text/csv', files[0].name);
+        downloadNotice.textContent = `Saved ${files[0].name}.`;
+        return;
       }
-      downloadNotice.textContent = `Saved ${count} ${count === 1 ? 'file' : 'files'}. Use Save in the list for one that is missing.`;
+      // One .zip = one browser prompt; a file per CSV prompted for each (tom 11-29).
+      const start = startDateInput.value || 'start';
+      const end = endDateInput.value || today();
+      const zipName = `fluxexport_${start}_${end}.zip`;
+      saveFile(makeZip(files), 'application/zip', zipName);
+      downloadNotice.textContent = `Saved ${files.length} CSVs in ${zipName}. Use Save in the list for a single file.`;
       return;
     }
     const fileName = fileNameInput.value.trim();
